@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.2 — 2026-11-28
+
+- Fixed modded thruster flames, such as Hydrogen Plus,
+  ghosting into blurry copies at high frame rates.
+
 ## v1.1.1 — 2026-10-31
 
 - Fixed HUD markers on fast-moving grids jittering, more
