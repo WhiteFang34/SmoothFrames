@@ -17,9 +17,10 @@ namespace SmoothFrames
 	///     direct fields, fields of nested composition objects (e.g.
 	///     <c>MyDrillBase</c>, <c>MyGunBase</c>), and elements of collection
 	///     fields whose element type carries effect references (e.g.
-	///     <c>MyGunBase.ActiveLoopEffects[].Effect</c>) — and emits an
-	///     <see cref="AttachedParticle"/> for each one. Read on the sim thread
-	///     by <see cref="CameraCapture"/> while building a
+	///     <c>MyGunBase.ActiveLoopEffects[].Effect</c>), plus the same walk
+	///     over the entity's game-logic components, where mods keep theirs —
+	///     and emits an <see cref="AttachedParticle"/> for each one. Read on
+	///     the sim thread by <see cref="CameraCapture"/> while building a
 	///     <see cref="SmoothedEntity"/>; the render thread later applies a
 	///     rigid pose correction per captured effect so it tracks the smoothed
 	///     entity instead of staying at its baked-at-sim world coords. See
@@ -38,6 +39,16 @@ namespace SmoothFrames
 		// effects that genuinely need our manual smoothing.
 		private static readonly FieldInfo _stateField = AccessTools.Field(typeof(MyParticleEffect), "m_state")
 			?? throw Errors.NotResolved("MyParticleEffect.m_state");
+
+		// An entity with more than one game-logic component gets them wrapped
+		// in a MyCompositeGameLogicComponent over the List MyEntityFactory
+		// builds. Its public GetComponents() copies that list, and the rescan
+		// reaches Collect for every block in range, so read the field.
+		private static readonly FieldInfo _compositeLogicField =
+			AccessTools.Field(typeof(MyCompositeGameLogicComponent), "m_logicComponents")
+			?? throw Errors.NotResolved("MyCompositeGameLogicComponent.m_logicComponents");
+
+		private static readonly List<MyGameLogicComponent> _singleLogic = new List<MyGameLogicComponent>(1);
 
 		// Per-runtime-type cached accessor lists. Built lazily on first
 		// encounter of each entity type by walking instance fields with a
@@ -77,10 +88,26 @@ namespace SmoothFrames
 				return;
 			}
 
-			var accessors = GetAccessors(entity.GetType());
+			Run(GetAccessors(entity.GetType()), entity, dest);
+
+			// Mods keep their per-block effects on a game-logic component, not
+			// the entity: Hydrogen Plus creates each thruster's flame
+			// unparented and re-poses it every sim tick from its component, so
+			// the flame stays at the sim-tick pose and ghosts. The entity's
+			// field walk never reaches it — ShouldRecurseInto stops at entity
+			// components and at non-engine assemblies — so each component is
+			// walked as a root of its own.
+			foreach (var component in GameLogicOf(entity))
+			{
+				Run(GetAccessors(component.GetType()), component, dest);
+			}
+		}
+
+		private static void Run(Accessor[] accessors, object instance, List<AttachedParticle> dest)
+		{
 			for (var i = 0; i < accessors.Length; i++)
 			{
-				accessors[i](entity, dest);
+				accessors[i](instance, dest);
 			}
 		}
 
@@ -91,12 +118,21 @@ namespace SmoothFrames
 		/// <summary>
 		///     True when the entity's type holds effect references of its
 		///     own — a ship welder's sparks, a thruster's landing effect, a
-		///     turret's muzzle flash — so an effect can start on it at any
-		///     tick. The damage-effect fields every cube block inherits
-		///     don't count: by that measure every block would qualify.
+		///     turret's muzzle flash, a mod's flame on the block's game
+		///     logic — so an effect can start on it at any tick. The
+		///     damage-effect fields every cube block inherits don't count: by
+		///     that measure every block would qualify.
 		/// </summary>
 		public static bool HasOwnEffectFields(MyEntity entity)
 		{
+			foreach (var component in GameLogicOf(entity))
+			{
+				if (GetAccessors(component.GetType()).Length > 0)
+				{
+					return true;
+				}
+			}
+
 			var count = GetAccessors(entity.GetType()).Length;
 			if (!(entity is MyCubeBlock))
 			{
@@ -109,6 +145,26 @@ namespace SmoothFrames
 			}
 
 			return count > _cubeBlockAccessorCount;
+		}
+
+		// The entity's game-logic components: a lone one sits on GameLogic
+		// bare, several are wrapped in a composite. Returns the composite's own
+		// list, or a shared scratch list — sim thread only, and no caller
+		// holds it across another call.
+		private static List<MyGameLogicComponent> GameLogicOf(MyEntity entity)
+		{
+			var logic = entity.GameLogic;
+			if (logic is MyCompositeGameLogicComponent composite)
+			{
+				return (List<MyGameLogicComponent>)_compositeLogicField.GetValue(composite);
+			}
+
+			_singleLogic.Clear();
+			if (logic != null)
+			{
+				_singleLogic.Add(logic);
+			}
+			return _singleLogic;
 		}
 
 		private static Accessor[] GetAccessors(Type type)
