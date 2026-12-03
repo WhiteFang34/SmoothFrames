@@ -28,10 +28,16 @@ Frames** to bring up a dialog with:
 
 - **Interpolation enabled** — checkbox, mirror of the Ctrl+F11 hotkey.
   Both sources persist to the same setting.
-- **Frame rate cap** — slider, 60 Hz to your monitor's refresh rate.
-  Rewrites the target frequency on the engine's render-thread
-  frame-rate waiter so the renderer runs up to this many frames per
-  second when the GPU has headroom. Defaults to your monitor's refresh.
+- **Frame rate cap** — slider, from 60 up to your monitor's refresh
+  rate, or up to 240 when the monitor is at 60 Hz or below or its rate
+  can't be detected. Rewrites the target frequency on the engine's
+  render-thread frame-rate waiter so the renderer runs up to this many
+  frames per second when the GPU has headroom. Defaults to your
+  monitor's refresh: 60 at 60 Hz or below, 240 when it can't be detected.
+
+A monitor set to 60 Hz or below won't show a visible difference: it
+refreshes no faster than the game updates, so there is nothing to fill
+in between. The dialog shows a warning in that case.
 
 Changes apply immediately and persist to
 `%APPDATA%\SpaceEngineers\SmoothFrames.cfg`.

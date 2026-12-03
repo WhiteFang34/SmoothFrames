@@ -39,6 +39,13 @@ namespace SmoothFrames
 			Config = PluginConfig.Load(Path.Combine(MyFileSystem.UserDataPath, ConfigFileName));
 			InterpolationEnabled = Config.InterpolationEnabled;
 
+			if (PluginConfig.IsMonitorAtSimRate)
+			{
+				MyLog.Default.WriteLineAndConsole(
+					$"SmoothFrames: monitor is set to {PluginConfig.MonitorRefreshRate} Hz, "
+					+ "no visible effect expected at 60 Hz or below");
+			}
+
 			new Harmony("SmoothFrames").PatchAll(Assembly.GetExecutingAssembly());
 
 			// Force type-init for non-patch helper classes that cache engine

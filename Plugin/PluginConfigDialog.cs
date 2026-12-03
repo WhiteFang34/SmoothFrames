@@ -19,8 +19,11 @@ namespace SmoothFrames
 		private const string Caption = "Smooth Frames Configuration";
 
 		// Dialog footprint — tuned to fit caption + two control rows + an OK
-		// button without leaving empty space at the bottom edge.
-		private static readonly Vector2 DialogSize = new Vector2(0.5f, 0.32f);
+		// button, plus the low-refresh warning when shown, without leaving
+		// empty space at the bottom edge. Declared ahead of the row positions
+		// below, whose initializers read it.
+		private static readonly Vector2 DialogSize =
+			new Vector2(0.5f, PluginConfig.IsMonitorAtSimRate ? 0.42f : 0.32f);
 
 		// Local coordinate system used below: (0,0) is the dialog centre, top
 		// edge sits at -DialogSize.Y / 2, bottom edge at +DialogSize.Y / 2.
@@ -31,9 +34,15 @@ namespace SmoothFrames
 		private const float SliderWidth = 0.18f;
 		private const float ValueX = 0.22f;
 
-		private const float InterpolationRowY = -0.04f;
-		private const float FrameRateRowY = 0.02f;
-		private const float ButtonRowY = 0.10f;
+		// Rows hang off the top edge so the taller warning layout only adds
+		// space below them.
+		private static readonly float InterpolationRowY = -DialogSize.Y / 2f + 0.12f;
+		private static readonly float FrameRateRowY = -DialogSize.Y / 2f + 0.18f;
+		private static readonly float WarningRowY = -DialogSize.Y / 2f + 0.24f;
+		private static readonly float ButtonRowY = DialogSize.Y / 2f - 0.06f;
+
+		private const float WarningLineHeight = 0.03f;
+		private const float WarningTextScale = 0.7f;
 
 		private MyGuiControlLabel _interpolationLabel;
 		private MyGuiControlCheckbox _interpolationCheckbox;
@@ -125,12 +134,27 @@ namespace SmoothFrames
 			};
 			Controls.Add(_frameRateValueLabel);
 
+			if (PluginConfig.IsMonitorAtSimRate)
+			{
+				AddWarningLine(0, $"Your monitor is set to {PluginConfig.MonitorRefreshRate} Hz. Smooth Frames needs");
+				AddWarningLine(1, "more than 60 Hz to make a visible difference.");
+			}
+
 			_closeButton = new MyGuiControlButton(
 				position: new Vector2(0f, ButtonRowY),
 				originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER,
 				text: MyTexts.Get(MyCommonTexts.Ok),
 				onButtonClick: OnOk);
 			Controls.Add(_closeButton);
+		}
+
+		private void AddWarningLine(int line, string text)
+		{
+			Controls.Add(new MyGuiControlLabel(
+				position: new Vector2(LabelX, WarningRowY + line * WarningLineHeight),
+				text: text,
+				colorMask: Color.Yellow.ToVector4(),
+				textScale: WarningTextScale));
 		}
 
 		private void OnInterpolationCheckboxChanged(MyGuiControlCheckbox checkbox)

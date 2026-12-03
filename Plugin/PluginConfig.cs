@@ -13,13 +13,32 @@ namespace SmoothFrames
 	{
 		public const int MinFrameRateCap = 60;
 
-		// Slider max + first-install default both track the user's primary
-		// monitor refresh rate. Static-readonly (not const) because the
-		// detection runs at type init via P/Invoke; the slider in
-		// PluginConfigDialog binds to these and picks up whatever the monitor
-		// reports.
-		public static readonly int MaxFrameRateCap = DetectMonitorRefresh();
-		public static readonly int DefaultFrameRateCap = MaxFrameRateCap;
+		private const int FallbackMaxFrameRateCap = 240;
+
+		/// <summary>
+		///     Primary monitor refresh rate in Hz, or 0 when unknown.
+		/// </summary>
+		public static readonly int MonitorRefreshRate = DetectMonitorRefresh();
+
+		/// <summary>
+		///     True when the monitor refreshes no faster than the 60 Hz sim,
+		///     leaving no refreshes between sim ticks to fill with
+		///     interpolated frames.
+		/// </summary>
+		public static readonly bool IsMonitorAtSimRate =
+			MonitorRefreshRate > 0 && MonitorRefreshRate <= MinFrameRateCap;
+
+		// The max must stay above the min: MyGuiControlSlider divides by
+		// (max - min), so a 60 Hz monitor bound as the max made its value NaN,
+		// which the cast to int turned into a cap of int.MinValue (uncapped) on
+		// .NET Framework and 0 (a minutes-long render-thread sleep) on .NET 10.
+		public static readonly int MaxFrameRateCap =
+			MonitorRefreshRate > MinFrameRateCap ? MonitorRefreshRate : FallbackMaxFrameRateCap;
+
+		// Kept at the sim rate on a 60 Hz monitor rather than following the
+		// fallback max, which would render frames the monitor can't show.
+		public static readonly int DefaultFrameRateCap =
+			IsMonitorAtSimRate ? MinFrameRateCap : MaxFrameRateCap;
 
 		public int FrameRateCap { get; set; } = DefaultFrameRateCap;
 
@@ -97,7 +116,9 @@ namespace SmoothFrames
 			try
 			{
 				var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
-				if (EnumDisplaySettings(null, EnumCurrentSettings, ref dm) && dm.dmDisplayFrequency > 0)
+
+				// 0 and 1 both mean "hardware default", not a rate.
+				if (EnumDisplaySettings(null, EnumCurrentSettings, ref dm) && dm.dmDisplayFrequency > 1)
 				{
 					return dm.dmDisplayFrequency;
 				}
@@ -105,10 +126,10 @@ namespace SmoothFrames
 			catch
 			{
 				// Detection failed (e.g. headless / unusual display setup); fall
-				// through to the fallback.
+				// through to unknown.
 			}
 
-			return 240;
+			return 0;
 		}
 
 		private const int EnumCurrentSettings = -1;
